@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balloon Word Guess</title>
+<meta name="theme-color" content="#6ec3f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Balloons">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="preload" href="bear-happy.svg" as="image">
+<style>
+/* VOICE  picture-book game for a 5-year-old: warm, soft, big targets
+   IDEA   a storybook teddy in a park holding one balloon per try; each wrong letter pops one
+   PICTURE Recraft park (day/night) + four bear moods, balloons drawn live from the try count
+   COLOUR sky blue, sunshine yellow buttons, leaf green for right, soft grey for wrong, coral accents
+   TYPE   Fredoka throughout
+   LAYOUT every screen is exactly one viewport tall: the scene flexes, the controls never scroll */
+@font-face{font-family:Fredoka;font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/fredoka-latin.woff2) format("woff2")}
+:root{color-scheme:light dark;
+--bg:light-dark(#bfe6fb,#101b40);--ink:light-dark(#22284a,#f2f4ff);--soft:light-dark(#5a6488,#b9c2e8);
+--card:light-dark(#ffffff,#18244f);--line:light-dark(#d9e4f1,#33437f);--tile:light-dark(#eef4fb,#22306a);
+--sun:#ffc928;--sunInk:#3a2a00;--sunEdge:#d9a200;--hit:light-dark(#3cad5c,#47c46b);
+--miss:light-dark(#c3cad6,#4a5788);--missInk:light-dark(#5f6a80,#c2cae6);--coral:#ff6b6b;
+--park:url(park-day.jpg)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--park:url(park-night.jpg)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--park:url(park-night.jpg)}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.35 Fredoka,"Trebuchet MS",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+input{-webkit-user-select:text;user-select:text}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+.screen{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:10px;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));max-width:1180px;margin:0 auto}
+.top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:clamp(22px,4.4vw,34px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;gap:8px;flex:none}
+.btn{white-space:nowrap;border:0;border-radius:14px;min-height:44px;padding:8px 16px;font-weight:600;font-size:17px;background:var(--card);box-shadow:0 3px 0 var(--line)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.btn.go{background:var(--sun);color:var(--sunInk);box-shadow:0 4px 0 var(--sunEdge);font-size:21px;min-height:52px;padding:8px 22px}
+.btn.icon{width:44px;padding:0;display:grid;place-items:center}
+.btn.icon svg{width:22px;height:22px}
+.card{background:var(--card);border-radius:22px;padding:14px}
+/* scene */
+.scene{position:relative;flex:1 1 0;min-height:96px;border-radius:22px;overflow:hidden;background:#9fd8f5 var(--park) center 85%/cover no-repeat}
+.scene .bear{position:absolute;bottom:3%;height:66%;width:auto;transform:translateX(-30%);left:56%;pointer-events:none;transition:height .3s}
+.scene .bear.worried{left:30%}
+.scene .bear.sad{height:48%;transform:translateX(-50%);left:50%}
+.scene .bear.cheer{height:70%;bottom:6%;animation:hop .55s ease-in-out 5}
+.scene svg.bal{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.b ellipse.body{stroke:rgba(0,0,0,.12);stroke-width:1.5}
+.b.pop{animation:pop .32s ease-out forwards;transform-box:fill-box;transform-origin:center}
+.burst{animation:burst .45s ease-out forwards;transform-box:fill-box;transform-origin:center}
+@keyframes pop{40%{transform:scale(1.25);opacity:1}100%{transform:scale(1.5);opacity:0}}
+@keyframes burst{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.4);opacity:0}}
+@keyframes hop{50%{transform:translateX(-30%) translateY(-10%)}}
+.bubble{position:absolute;right:10px;top:10px;max-width:min(52%,300px);background:#fff;color:#22284a;border-radius:18px;padding:8px 14px;font-weight:600;font-size:clamp(15px,2.2vh,19px);box-shadow:0 3px 0 rgba(0,0,0,.12);animation:grow .35s ease-out}
+.bubble b{color:#d9480f}
+@keyframes grow{from{transform:scale(.5);opacity:0}}
+/* setup */
+#setup .body{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:10px}
+form{display:grid;gap:10px}
+.fld label,.lbl{font-weight:600;display:block;margin-bottom:4px;font-size:16px}
+.field{display:flex;gap:8px}
+input[type=text]{width:100%;font:inherit;font-size:21px;letter-spacing:.08em;padding:8px 12px;min-height:48px;border:2px solid var(--line);border-radius:14px;background:var(--tile);color:var(--ink)}
+#hint{letter-spacing:0;font-size:17px}
+.masked{-webkit-text-security:disc}
+.note{color:var(--soft);font-size:14px;margin:3px 0 0}
+.err{color:#e03131;font-weight:600;font-size:14px;margin:3px 0 0}
+.err:empty{display:none}
+.tries-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{width:46px;height:46px;border-radius:50%;border:0;background:var(--tile);font-size:26px;font-weight:700;box-shadow:0 3px 0 var(--line)}
+.stepper output{font-size:32px;font-weight:700;min-width:2ch;text-align:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+/* play */
+#play .stage{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:10px}
+.board{flex:none;display:flex;flex-direction:column;gap:8px}
+.slots{container-type:inline-size;display:grid;grid-template-columns:repeat(var(--n),minmax(0,52px));justify-content:center;gap:6px}
+.slot{aspect-ratio:5/6;max-height:62px;display:grid;place-items:center;border-radius:12px;background:var(--tile);border-bottom:4px solid var(--line);font-weight:700;font-size:min(36px,calc(66cqw / var(--n)));line-height:1}
+.slot.show{background:light-dark(#fff6d6,#3a3f7a);border-bottom-color:var(--sun);animation:flip .4s ease-out}
+.slot.missed{color:var(--coral)}
+@keyframes flip{0%{transform:rotateY(90deg)}100%{transform:none}}
+.meter{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.balloons{display:flex;flex:1 1 auto;gap:2px;overflow:hidden}
+.balloons svg{flex:0 1 16px;width:16px;height:22px}
+.count{font-size:15px;color:var(--soft);font-weight:600;white-space:nowrap}
+.wrongs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:30px}
+.wrongs .l{font-size:15px;font-weight:600;color:var(--soft);margin-right:4px}
+.chip{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--miss);color:var(--missInk);font-weight:700;font-size:18px}
+.none{color:var(--soft);font-size:15px}
+.keys{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.key{height:clamp(38px,6.4dvh,54px);border:0;border-radius:12px;background:var(--tile);font-size:clamp(20px,3.2dvh,26px);font-weight:700;box-shadow:0 3px 0 var(--line);padding:0}
+.key:nth-child(22){grid-column:2}
+.key:active{transform:translateY(2px);box-shadow:none}
+.key.hit{background:var(--hit);color:#fff;box-shadow:none}
+.key.miss{background:var(--miss);color:var(--missInk);box-shadow:none;opacity:.7}
+.key:disabled{cursor:default}
+/* overlays */
+.over{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,20,50,.5);z-index:5}
+.over .card{max-width:400px;width:100%;text-align:center;padding:20px}
+.over img{height:min(26vh,170px);width:auto;display:block;margin:0 auto 6px}
+.over h2{font-size:34px;line-height:1.05;margin:0 0 4px}
+.over p{margin:0 0 6px}
+.over .word{font-size:clamp(28px,8vw,40px);font-weight:700;letter-spacing:.12em;margin:4px 0 14px;color:var(--hit)}
+.over .row{justify-content:center}
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+.cf{position:absolute;top:-20px;width:10px;height:16px;border-radius:3px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+/* wide screens: scene beside the controls */
+@media(min-width:900px) and (min-height:560px){
+ #play .stage,#setup .body{flex-direction:row;gap:16px}
+ #play .scene,#setup .scene{flex:1 1 0}
+ .board,#setup .card{flex:0 0 min(50%,540px);justify-content:center;overflow:auto}
+ .slots{grid-template-columns:repeat(var(--n),minmax(0,58px))}
+}
+@media(max-height:620px){.screen{gap:6px}.top .btn{min-height:38px}.btn.icon{width:38px}.bubble{font-size:14px;padding:6px 10px}.scene .bear{height:74%}.card{padding:10px}.board{gap:6px}h1{font-size:22px}.btn.go{min-height:46px;font-size:19px}input[type=text]{min-height:44px}.slot{max-height:50px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="screen" id="setup" aria-labelledby="sTitle">
+  <div class="top"><h1 id="sTitle">Game master</h1></div>
+  <div class="body">
+    <div class="scene" id="demoScene" aria-hidden="true"><svg class="bal"></svg><img class="bear" alt="" src="bear-happy.svg"></div>
+    <div class="card">
+      <form id="form" novalidate>
+        <div class="fld">
+          <label for="word">Secret word</label>
+          <div class="field">
+            <input id="word" type="text" class="masked" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="e.g. SIMPLE" enterkeyhint="next">
+            <button type="button" class="btn" id="peek" aria-pressed="false">Show</button>
+          </div>
+          <p class="err" id="wordErr" role="alert"></p>
+        </div>
+        <div class="tries-row">
+          <span class="lbl" id="triesLbl">Tries (wrong guesses)</span>
+          <div class="stepper" role="group" aria-labelledby="triesLbl">
+            <button type="button" id="minus" aria-label="Fewer tries">−</button>
+            <output id="maxOut" aria-live="polite">8</output>
+            <button type="button" id="plus" aria-label="More tries">+</button>
+          </div>
+        </div>
+        <div class="fld">
+          <label for="hint">Hint (optional)</label>
+          <input id="hint" type="text" maxlength="50" autocomplete="off" placeholder="e.g. A pet that says meow" enterkeyhint="go">
+          <p class="note" id="hintNote"></p>
+        </div>
+        <div class="row">
+          <button type="submit" class="btn go">Start game</button>
+          <button type="button" class="btn" id="surprise">Pick a word</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="play" hidden aria-label="Player">
+  <div class="top">
+    <h1>Guess the word!</h1>
+    <div class="tools">
+      <button class="btn icon" id="sound" aria-pressed="true" aria-label="Sound on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M17 9l5 6M22 9l-5 6" hidden/></svg></button>
+      <button class="btn" id="newBtn">New word</button>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="scene" id="scene"><svg class="bal" role="img" aria-label="Bear holding balloons"></svg><img class="bear" alt="" src="bear-happy.svg"><div class="bubble" id="bubble" hidden aria-live="polite"></div></div>
+    <div class="card board">
+      <div class="slots" id="slots" aria-live="polite"></div>
+      <div class="meter"><div class="balloons" id="meter" aria-hidden="true"></div><div class="count" id="count" aria-live="polite"></div></div>
+      <div class="wrongs" id="wrongs"></div>
+      <div class="keys" id="keys"></div>
+    </div>
+  </div>
+</section>
+
+<div class="over" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="card">
+    <h2 id="cTitle" style="font-size:28px">Start a new word?</h2>
+    <p>This game will end and the word will be shown.</p>
+    <div class="row" style="margin-top:12px"><button class="btn go" id="cYes">Yes, new word</button><button class="btn" id="cNo">Keep playing</button></div>
+  </div>
+</div>
+
+<div class="over" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+  <div class="card">
+    <img id="eImg" alt="" src="bear-cheer.svg">
+    <h2 id="eTitle"></h2>
+    <p id="eMsg"></p>
+    <div class="word" id="eWord"></div>
+    <div class="row"><button class="btn go" id="eNew">Try another word</button><button class="btn" id="eAgain">Same word again</button></div>
+  </div>
+</div>
+<div id="fx"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const COLORS=['#ff6b6b','#ffc928','#4ecdc4','#9b6bff','#3fa9f5','#ff8fc8','#ff9f43','#7bd96b'];
+const MAXTRIES=16;
+// where the raised paw sits inside each cropped bear picture (fraction of width, height)
+const PAW={happy:[.12,.205],worried:[.11,.2],cheer:[.1,.21]};
+const WORDS=[['CAT','A pet that says meow'],['DOG','A pet that barks'],['FISH','It swims in water'],['APPLE','A red or green fruit'],['BANANA','A long yellow fruit'],['HOUSE','People live in it'],['TRAIN','It rides on tracks'],['RAINBOW','Colours in the sky after rain'],['PIZZA','Round food with cheese on top'],['DUCK','It says quack'],['MOON','You see it in the sky at night'],['STAR','It twinkles at night'],['FROG','It is green and jumps'],['CAKE','You eat it on your birthday'],['SNOW','White and cold, it falls in winter'],['BOOK','You read it at bedtime'],['TIGER','A big cat with stripes'],['FLOWER','It grows in the garden'],['PANDA','A black and white bear'],['SCHOOL','Where kids go to learn'],['CARROT','An orange vegetable bunnies love'],['SUN','Bright and hot in the sky'],['ROBOT','A machine that can walk and talk'],['BALLOON','It floats up into the sky'],['TEDDY','A soft bear you hug'],['SHARK','A big fish with sharp teeth'],['LION','King of the jungle'],['MILK','A white drink from cows']];
+let S={phase:'setup',word:'',max:8,hint:'',guessed:[]};
+let setupMax=8,soundOn=true,actx=null,justPopped=-1;
+
+const wrong=()=>S.guessed.filter(l=>!S.word.includes(l));
+const left=()=>S.max-wrong().length;
+const won=()=>!!S.word&&[...S.word].every(l=>S.guessed.includes(l));
+const lost=()=>left()<=0;
+const hintAt=m=>Math.floor(m*0.25);
+const save=()=>{try{localStorage.setItem('wordguess-v2',JSON.stringify(S))}catch(e){}};
+
+/* ---------- scene: bear picture + live balloons ---------- */
+function mood(){
+  if(S.phase!=='play')return 'happy';
+  if(won())return 'cheer';if(lost())return 'sad';
+  return left()<=Math.max(1,hintAt(S.max))?'worried':'happy';
+}
+function drawScene(scene,n,popped,md){
+  const img=scene.querySelector('.bear'),svg=scene.querySelector('svg.bal');
+  const src=`bear-${md}.svg`;
+  if(!img.src.endsWith(src)){img.src=src}
+  img.className='bear '+md;
+  const W=scene.clientWidth,H=scene.clientHeight;
+  if(!W||!H||md==='sad'||!img.complete||!img.naturalWidth){svg.innerHTML='';if(!img.complete)img.onload=refresh;return}
+  const r=img.getBoundingClientRect(),sr=scene.getBoundingClientRect(),pw=PAW[md];
+  const P={x:r.left-sr.left+pw[0]*r.width,y:r.top-sr.top+pw[1]*r.height};
+  // arrange balloons in rows above the paw, widest row on top
+  const rows=n<=4?1:n<=9?2:n<=13?3:4,counts=[];
+  for(let i=0;i<rows;i++)counts.push(Math.floor(n/rows)+(i<n%rows?1:0));
+  const widest=Math.max(...counts),top=8,avail=P.y-top-Math.max(18,P.y*.12);
+  let rx=Math.min(W*.92/(widest*1.8),avail/(rows*2.05+.4),30);rx=Math.max(rx,8);
+  const ry=rx*1.2,gapX=rx*1.8,gapY=ry*1.7;
+  const cx=Math.min(Math.max(P.x,widest*gapX/2+4),W-widest*gapX/2-4);
+  const bs=[];let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  counts.forEach((c,ri)=>{for(let i=0;i<c;i++){
+    const x=cx+(i-(c-1)/2)*gapX+(rnd()-.5)*rx*.3,y=top+ry+ri*gapY+(rnd()-.5)*ry*.25;
+    bs.push({x,y,ri})}});
+  // outer balloons pop first, then top rows, so the bunch shrinks evenly
+  const order=bs.map((b,i)=>i).sort((a,b)=>Math.abs(bs[b].x-cx)-Math.abs(bs[a].x-cx)||bs[a].ri-bs[b].ri);
+  order.forEach((i,k)=>bs[i].rank=k);
+  let out='';
+  bs.forEach((b,i)=>{
+    const gone=b.rank<popped,c=COLORS[i%COLORS.length];
+    if(gone&&b.rank!==justPopped)return;
+    const ky=b.y+ry;
+    out+=`<g class="b${gone?' pop':''}"><path d="M${b.x.toFixed(1)} ${(ky+3).toFixed(1)} Q${((b.x+P.x)/2+(b.x<P.x?-6:6)).toFixed(1)} ${((ky+P.y)/2).toFixed(1)} ${P.x.toFixed(1)} ${P.y.toFixed(1)}" fill="none" stroke="#6b7389" stroke-width="1.3"/>
+      <ellipse class="body" cx="${b.x.toFixed(1)}" cy="${b.y.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${c}"/>
+      <path d="M${(b.x-rx*.22).toFixed(1)} ${(ky+rx*.28).toFixed(1)} L${b.x.toFixed(1)} ${(ky-1).toFixed(1)} L${(b.x+rx*.22).toFixed(1)} ${(ky+rx*.28).toFixed(1)}Z" fill="${c}"/>
+      <ellipse cx="${(b.x-rx*.35).toFixed(1)}" cy="${(b.y-ry*.38).toFixed(1)}" rx="${(rx*.24).toFixed(1)}" ry="${(ry*.3).toFixed(1)}" fill="#fff" opacity=".5" transform="rotate(-25 ${(b.x-rx*.35).toFixed(1)} ${(b.y-ry*.38).toFixed(1)})"/></g>`;
+    if(gone){const s=rx*1.5;let lines='';for(let k=0;k<8;k++){const a=k*Math.PI/4;lines+=`<line x1="${(b.x+Math.cos(a)*s*.5).toFixed(1)}" y1="${(b.y+Math.sin(a)*s*.5).toFixed(1)}" x2="${(b.x+Math.cos(a)*s).toFixed(1)}" y2="${(b.y+Math.sin(a)*s).toFixed(1)}"/>`}
+      out+=`<g class="burst" stroke="${c}" stroke-width="3" stroke-linecap="round">${lines}</g>`}
+  });
+  svg.innerHTML=out;
+}
+const balloonIcon=(c,full)=>`<svg viewBox="0 0 16 22"><ellipse cx="8" cy="8" rx="6.5" ry="7.5" fill="${full?c:'none'}" stroke="${full?c:'var(--miss)'}" stroke-width="1.6"/><path d="M8 15.5v6" stroke="var(--miss)" stroke-width="1.2"/></svg>`;
+
+/* ---------- setup screen ---------- */
+function setupUI(){
+  $('maxOut').textContent=setupMax;
+  const h=hintAt(setupMax);
+  $('hintNote').textContent=h>0?`The hint shows when ${h} ${h===1?'try is':'tries are'} left.`:'With fewer than 4 tries the hint never shows.';
+  drawScene($('demoScene'),setupMax,0,'happy');
+}
+$('minus').onclick=()=>{setupMax=Math.max(1,setupMax-1);setupUI()};
+$('plus').onclick=()=>{setupMax=Math.min(MAXTRIES,setupMax+1);setupUI()};
+$('peek').onclick=e=>{const m=$('word').classList.toggle('masked');e.target.textContent=m?'Show':'Hide';e.target.setAttribute('aria-pressed',String(!m))};
+$('word').addEventListener('input',e=>{const v=e.target.value;const c=v.toUpperCase().replace(/[^A-Z]/g,'');if(v!==c)e.target.value=c;$('wordErr').textContent=''});
+$('word').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('hint').focus()}});
+$('surprise').onclick=()=>{const [w,h]=WORDS[Math.floor(Math.random()*WORDS.length)];$('word').value=w;$('hint').value=h;$('wordErr').textContent='';$('word').classList.add('masked');$('peek').textContent='Show'};
+$('form').addEventListener('submit',e=>{e.preventDefault();
+  const w=$('word').value.trim().toUpperCase();
+  if(!/^[A-Z]+$/.test(w)){$('wordErr').textContent='Please type a word using letters A to Z.';$('word').focus();return}
+  if(w.length<2){$('wordErr').textContent='The word needs at least 2 letters.';return}
+  document.activeElement?.blur();
+  S={phase:'play',word:w,max:setupMax,hint:$('hint').value.trim(),guessed:[]};
+  startPlay();
+});
+
+/* ---------- play screen ---------- */
+function startPlay(){
+  $('setup').hidden=true;$('play').hidden=false;$('end').hidden=true;
+  $('slots').style.setProperty('--n',S.word.length);
+  $('slots').innerHTML=[...S.word].map(()=>'<div class="slot"></div>').join('');
+  $('keys').innerHTML=LETTERS.map(l=>`<button class="key" data-l="${l}" aria-label="${l}">${l}</button>`).join('');
+  justPopped=-1;render(null);
+  if(won()||lost())showEnd();
+}
+function render(last){
+  const w=wrong(),lf=left(),done=won()||lost();
+  [...$('slots').children].forEach((el,i)=>{const l=S.word[i];const shown=S.guessed.includes(l);
+    if(shown&&!el.textContent){el.textContent=l;el.classList.add('show')}
+    else if(!shown&&lost()){el.textContent=l;el.classList.add('missed')}});
+  $('keys').querySelectorAll('.key').forEach(k=>{const l=k.dataset.l,g=S.guessed.includes(l);
+    k.classList.toggle('hit',g&&S.word.includes(l));k.classList.toggle('miss',g&&!S.word.includes(l));k.disabled=g||done});
+  $('meter').innerHTML=Array.from({length:S.max},(_,i)=>balloonIcon(COLORS[i%COLORS.length],i<lf)).join('');
+  $('count').textContent=`${w.length} of ${S.max} used`;
+  $('wrongs').innerHTML='<span class="l">Not in the word:</span>'+(w.length?w.map(l=>`<span class="chip">${l}</span>`).join(''):'<span class="none">none yet</span>');
+  const h=hintAt(S.max),showHint=S.hint&&h>0&&lf<=h&&!won();
+  const bb=$('bubble');bb.hidden=!showHint;
+  if(showHint&&bb.dataset.t!==S.hint){bb.dataset.t=S.hint;bb.innerHTML='<b>Hint:</b> ';bb.append(S.hint)}
+  if(!showHint)bb.dataset.t='';
+  drawScene($('scene'),S.max,w.length,mood());
+  save();
+}
+function guess(l){
+  if(S.phase!=='play'||won()||lost()||S.guessed.includes(l)||!$('confirm').hidden)return;
+  S.guessed.push(l);const hit=S.word.includes(l);
+  justPopped=hit?-1:wrong().length-1;
+  hit?beep([660,880],.09):popSound();
+  render(l);justPopped=-1;
+  if(won()){beep([523,659,784,1047],.12);setTimeout(()=>{confetti();showEnd()},1600)}
+  else if(lost())setTimeout(showEnd,1500);
+}
+function showEnd(){
+  const win=won();
+  $('eImg').src=win?'bear-cheer.svg':'bear-sad.svg';
+  $('eTitle').textContent=win?'You got it!':'Oh no, the balloons flew away!';
+  $('eTitle').style.fontSize=win?'':'26px';
+  $('eMsg').textContent=win?(wrong().length===0?'Not a single wrong letter. Amazing!':`You still had ${left()} balloon${left()===1?'':'s'} left.`):'Good try! The word was:';
+  $('eWord').textContent=S.word;
+  $('end').hidden=false;$('eNew').focus();
+}
+$('keys').addEventListener('click',e=>{const k=e.target.closest('.key');if(k)guess(k.dataset.l)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){$('confirm').hidden=true;return}
+  if(S.phase==='play'&&$('end').hidden&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[a-z]$/i.test(e.key))guess(e.key.toUpperCase())});
+const toSetup=()=>{S={phase:'setup',word:'',max:8,hint:'',guessed:[]};save();
+  $('play').hidden=true;$('end').hidden=true;$('confirm').hidden=true;$('setup').hidden=false;
+  $('word').value='';$('hint').value='';$('word').classList.add('masked');$('peek').textContent='Show';setupUI()};
+$('newBtn').onclick=()=>{if(won()||lost())return toSetup();$('confirm').hidden=false;$('cNo').focus()};
+$('cNo').onclick=()=>{$('confirm').hidden=true};
+$('cYes').onclick=()=>{$('confirm').hidden=true;$('eImg').src='bear-worried.svg';$('eTitle').textContent='The word was';$('eTitle').style.fontSize='';$('eMsg').textContent='';$('eWord').textContent=S.word;$('end').hidden=false;S.phase='over';save()};
+$('eNew').onclick=toSetup;
+$('eAgain').onclick=()=>{S.guessed=[];S.phase='play';startPlay()};
+$('sound').onclick=e=>{soundOn=!soundOn;const b=$('sound');b.setAttribute('aria-pressed',String(soundOn));b.setAttribute('aria-label',soundOn?'Sound on':'Sound off');
+  b.querySelector('.wave').toggleAttribute('hidden',!soundOn);b.querySelector('.mute').toggleAttribute('hidden',soundOn)};
+// always redraw from the current state (a picture that finishes loading late must not bring back an old mood)
+function refresh(){if(!$('play').hidden)drawScene($('scene'),S.max,wrong().length,mood());else drawScene($('demoScene'),setupMax,0,'happy')}
+const ro=new ResizeObserver(refresh);
+ro.observe($('scene'));ro.observe($('demoScene'));
+
+/* ---------- sound + confetti ---------- */
+function ctx(){actx=actx||new (window.AudioContext||window.webkitAudioContext)();return actx}
+function beep(freqs,d){
+  if(!soundOn)return;
+  try{const a=ctx();freqs.forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*d;
+      o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.18,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d*1.6);
+      o.connect(g).connect(a.destination);o.start(t);o.stop(t+d*1.7)})}catch(e){}
+}
+function popSound(){
+  if(!soundOn)return;
+  try{const a=ctx(),len=a.sampleRate*.12,buf=a.createBuffer(1,len,a.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,4);
+    const s=a.createBufferSource(),g=a.createGain();s.buffer=buf;g.gain.value=.5;s.connect(g).connect(a.destination);s.start();
+    beep([240,170],.12)}catch(e){}
+}
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const fx=$('fx');
+  for(let i=0;i<90;i++){const c=document.createElement('div');c.className='cf';
+    c.style.left=Math.random()*100+'vw';c.style.background=COLORS[i%COLORS.length];
+    c.style.animationDuration=(2+Math.random()*1.8)+'s';c.style.animationDelay=(Math.random()*.5)+'s';fx.appendChild(c)}
+  setTimeout(()=>{fx.innerHTML=''},4500);
+}
+
+/* ---------- boot ---------- */
+function start(data){
+  let saved=data&&data.S;
+  if(!saved){try{saved=JSON.parse(localStorage.getItem('wordguess-v2')||'null')}catch(e){}}
+  setupUI();
+  if(saved&&saved.phase==='play'&&/^[A-Z]{2,12}$/.test(saved.word)&&Array.isArray(saved.guessed)&&saved.max>=1&&saved.max<=MAXTRIES){S=saved;startPlay()}
+}
+window.claude?.hot?.snapshot?.(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude\.ai|claudeusercontent/.test(location.hostname)){
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
