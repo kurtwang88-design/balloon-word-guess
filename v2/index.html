@@ -70,6 +70,12 @@ form{display:grid;gap:10px}
 .field{display:flex;gap:8px}
 input[type=text]{width:100%;font:inherit;font-size:21px;letter-spacing:.08em;padding:8px 12px;min-height:48px;border:2px solid var(--line);border-radius:14px;background:var(--tile);color:var(--ink)}
 #hint{letter-spacing:0;font-size:17px}
+.hint-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.counter{font-size:14px;font-weight:600;color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+.counter.full{color:#e03131}
+#hint.full{border-color:#e03131}
+#hint.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .masked{-webkit-text-security:disc}
 .note{color:var(--soft);font-size:14px;margin:3px 0 0}
 .err{color:#e03131;font-weight:600;font-size:14px;margin:3px 0 0}
@@ -147,9 +153,10 @@ input[type=text]{width:100%;font:inherit;font-size:21px;letter-spacing:.08em;pad
           </div>
         </div>
         <div class="fld">
-          <label for="hint">Hint (optional)</label>
-          <input id="hint" type="text" maxlength="50" autocomplete="off" placeholder="e.g. A pet that says meow" enterkeyhint="go">
+          <div class="hint-head"><label for="hint">Hint (optional)</label><span class="counter" id="hintCount" aria-live="polite">0 / 40</span></div>
+          <input id="hint" type="text" maxlength="40" autocomplete="off" placeholder="e.g. A pet that says meow" enterkeyhint="go" aria-describedby="hintNote hintLimit">
           <p class="note" id="hintNote"></p>
+          <p class="err" id="hintLimit" role="alert" hidden>Limit reached: hints can be up to 40 characters.</p>
         </div>
         <div class="row">
           <button type="submit" class="btn go">Start game</button>
@@ -202,7 +209,7 @@ input[type=text]{width:100%;font:inherit;font-size:21px;letter-spacing:.08em;pad
 const $=id=>document.getElementById(id);
 const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const COLORS=['#ff6b6b','#ffc928','#4ecdc4','#9b6bff','#3fa9f5','#ff8fc8','#ff9f43','#7bd96b'];
-const MAXTRIES=16;
+const MAXTRIES=16,HINTMAX=40;
 // where the raised paw sits inside each cropped bear picture (fraction of width, height)
 const PAW={happy:[.12,.205],worried:[.11,.2],cheer:[.1,.21]};
 const WORDS=[['CAT','A pet that says meow'],['DOG','A pet that barks'],['FISH','It swims in water'],['APPLE','A red or green fruit'],['BANANA','A long yellow fruit'],['HOUSE','People live in it'],['TRAIN','It rides on tracks'],['RAINBOW','Colours in the sky after rain'],['PIZZA','Round food with cheese on top'],['DUCK','It says quack'],['MOON','You see it in the sky at night'],['STAR','It twinkles at night'],['FROG','It is green and jumps'],['CAKE','You eat it on your birthday'],['SNOW','White and cold, it falls in winter'],['BOOK','You read it at bedtime'],['TIGER','A big cat with stripes'],['FLOWER','It grows in the garden'],['PANDA','A black and white bear'],['SCHOOL','Where kids go to learn'],['CARROT','An orange vegetable bunnies love'],['SUN','Bright and hot in the sky'],['ROBOT','A machine that can walk and talk'],['BALLOON','It floats up into the sky'],['TEDDY','A soft bear you hug'],['SHARK','A big fish with sharp teeth'],['LION','King of the jungle'],['MILK','A white drink from cows']];
@@ -265,6 +272,7 @@ function setupUI(){
   $('maxOut').textContent=setupMax;
   const h=hintAt(setupMax);
   $('hintNote').textContent=h>0?`The hint shows when ${h} ${h===1?'try is':'tries are'} left.`:'With fewer than 4 tries the hint never shows.';
+  hintUI();
   drawScene($('demoScene'),setupMax,0,'happy');
 }
 $('minus').onclick=()=>{setupMax=Math.max(1,setupMax-1);setupUI()};
@@ -272,13 +280,26 @@ $('plus').onclick=()=>{setupMax=Math.min(MAXTRIES,setupMax+1);setupUI()};
 $('peek').onclick=e=>{const m=$('word').classList.toggle('masked');e.target.textContent=m?'Show':'Hide';e.target.setAttribute('aria-pressed',String(!m))};
 $('word').addEventListener('input',e=>{const v=e.target.value;const c=v.toUpperCase().replace(/[^A-Z]/g,'');if(v!==c)e.target.value=c;$('wordErr').textContent=''});
 $('word').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('hint').focus()}});
-$('surprise').onclick=()=>{const [w,h]=WORDS[Math.floor(Math.random()*WORDS.length)];$('word').value=w;$('hint').value=h;$('wordErr').textContent='';$('word').classList.add('masked');$('peek').textContent='Show'};
+$('surprise').onclick=()=>{const [w,h]=WORDS[Math.floor(Math.random()*WORDS.length)];$('word').value=w;$('hint').value=h;hintUI();$('wordErr').textContent='';$('word').classList.add('masked');$('peek').textContent='Show'};
+/* hint length limit: the longest hint that always fits in the bubble on the smallest phone */
+function hintUI(){
+  const inp=$('hint'),n=inp.value.length,at=n>=HINTMAX;
+  $('hintCount').textContent=`${n} / ${HINTMAX}`;
+  $('hintCount').classList.toggle('full',at);inp.classList.toggle('full',at);
+  $('hintLimit').hidden=!at;$('hintNote').hidden=at;
+}
+$('hint').addEventListener('input',()=>{const inp=$('hint');if(inp.value.length>HINTMAX)inp.value=inp.value.slice(0,HINTMAX);hintUI()});
+$('hint').addEventListener('beforeinput',e=>{
+  const inp=$('hint'),sel=inp.selectionEnd-inp.selectionStart;
+  if(e.inputType.startsWith('insert')&&inp.value.length>=HINTMAX&&sel===0){
+    e.preventDefault();hintUI();inp.classList.remove('shake');void inp.offsetWidth;inp.classList.add('shake')}
+});
 $('form').addEventListener('submit',e=>{e.preventDefault();
   const w=$('word').value.trim().toUpperCase();
   if(!/^[A-Z]+$/.test(w)){$('wordErr').textContent='Please type a word using letters A to Z.';$('word').focus();return}
   if(w.length<2){$('wordErr').textContent='The word needs at least 2 letters.';return}
   document.activeElement?.blur();
-  S={phase:'play',word:w,max:setupMax,hint:$('hint').value.trim(),guessed:[]};
+  S={phase:'play',word:w,max:setupMax,hint:$('hint').value.trim().slice(0,HINTMAX),guessed:[]};
   startPlay();
 });
 
@@ -305,6 +326,7 @@ function render(last){
   const bb=$('bubble');bb.hidden=!showHint;
   if(showHint&&bb.dataset.t!==S.hint){bb.dataset.t=S.hint;bb.innerHTML='<b>Hint:</b> ';bb.append(S.hint)}
   if(!showHint)bb.dataset.t='';
+  fitBubble();
   drawScene($('scene'),S.max,w.length,mood());
   save();
 }
@@ -341,7 +363,14 @@ $('eAgain').onclick=()=>{S.guessed=[];S.phase='play';startPlay()};
 $('sound').onclick=e=>{soundOn=!soundOn;const b=$('sound');b.setAttribute('aria-pressed',String(soundOn));b.setAttribute('aria-label',soundOn?'Sound on':'Sound off');
   b.querySelector('.wave').toggleAttribute('hidden',!soundOn);b.querySelector('.mute').toggleAttribute('hidden',soundOn)};
 // always redraw from the current state (a picture that finishes loading late must not bring back an old mood)
-function refresh(){if(!$('play').hidden)drawScene($('scene'),S.max,wrong().length,mood());else drawScene($('demoScene'),setupMax,0,'happy')}
+// backup for odd screen sizes: shrink the hint text until the bubble fits in the picture
+function fitBubble(){
+  const bb=$('bubble');if(bb.hidden)return;
+  bb.style.fontSize='';let fs=parseFloat(getComputedStyle(bb).fontSize);
+  const maxH=$('scene').clientHeight*.7;
+  while(bb.offsetHeight>maxH&&fs>11){fs-=1;bb.style.fontSize=fs+'px'}
+}
+function refresh(){fitBubble();if(!$('play').hidden)drawScene($('scene'),S.max,wrong().length,mood());else drawScene($('demoScene'),setupMax,0,'happy')}
 const ro=new ResizeObserver(refresh);
 ro.observe($('scene'));ro.observe($('demoScene'));
 
@@ -374,7 +403,7 @@ function start(data){
   let saved=data&&data.S;
   if(!saved){try{saved=JSON.parse(localStorage.getItem('wordguess-v2')||'null')}catch(e){}}
   setupUI();
-  if(saved&&saved.phase==='play'&&/^[A-Z]{2,12}$/.test(saved.word)&&Array.isArray(saved.guessed)&&saved.max>=1&&saved.max<=MAXTRIES){S=saved;startPlay()}
+  if(saved&&saved.phase==='play'&&/^[A-Z]{2,12}$/.test(saved.word)&&Array.isArray(saved.guessed)&&saved.max>=1&&saved.max<=MAXTRIES){S=saved;S.hint=String(S.hint||"").slice(0,HINTMAX);startPlay()}
 }
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});

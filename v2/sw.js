@@ -1,6 +1,6 @@
 // Offline support: keep every file of the game on the device after the first visit.
 // Bump VERSION whenever any file changes so phones pick up the new copy.
-const VERSION = 'balloons-v2-2';
+const VERSION = 'balloons-v2-3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './fonts/fredoka-latin.woff2', './park-day.jpg', './park-night.jpg',
   './bear-happy.svg', './bear-worried.svg', './bear-sad.svg', './bear-cheer.svg', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
